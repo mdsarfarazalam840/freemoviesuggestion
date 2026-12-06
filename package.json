@@ -7,22 +7,24 @@
   },
   "overrides": {
     "esbuild": "^0.28.1",
-    "vite": "^8.2.2",
-    "@cloudflare/vite-plugin": "^1.63.1",
+    "vite": "^8.4.1",
+    "@cloudflare/vite-plugin": "^1.72.1",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7",
     "baseline-browser-mapping": "^2.11.28",
     "browserslist": "^4.29.3",
     "devalue": "^5.9.4",
     "sharp": "^0.35.5",
     "nanoid": "^3.3.18",
     "svgo": "^4.0.2",
-    "fast-uri": "^3.1.8",
+    "fast-uri": "^3.1.9",
     "http-cache-semantics": "^4.3.0",
-    "miniflare": "5.20261006.1-alpha",
+    "miniflare": "5.20261201.0-beta",
     "postcss": "^8.5.26",
     "js-yaml": "^4.3.2",
     "smol-toml": "^1.9.1",
     "source-map-js": "^1.2.2",
-    "undici": "^7.30.0",
+    "undici": "^7.30.5",
     "unifont": {
       "undici": "^8.0.0"
     },
@@ -31,23 +33,26 @@
     }
   },
   "scripts": {
-    "dev": "astro dev",
+    "dev": "node scripts/dev.mjs",
+    "dev:app": "astro dev",
     "build": "astro build",
-    "deploy": "npm run build && node scripts/prepare-cloudflare-deploy.mjs && wrangler deploy --config dist/server/wrangler.json",
+    "deploy": "npm run build && node scripts/prepare-cloudflare-deploy.mjs && npm run deploy:presence && wrangler deploy --config dist/server/wrangler.json",
+    "deploy:presence": "wrangler deploy --config workers/presence/wrangler.toml",
+    "dev:presence": "wrangler dev --config workers/presence/wrangler.toml",
     "preview": "astro preview",
-    "test": "node --import tsx --test tests/analytics.test.ts tests/ga4.test.ts tests/performance.test.ts",
+    "test": "node --import tsx --test tests/analytics.test.ts tests/ga4.test.ts tests/performance.test.ts tests/presence.test.ts",
     "sync": "node --use-system-ca --import tsx scripts/run-sync.ts",
     "astro": "astro"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.10",
-    "@astrojs/cloudflare": "^14.2.5",
-    "@astrojs/node": "^11.1.4",
+    "@astrojs/cloudflare": "^14.4.10",
+    "@astrojs/node": "^11.1.15",
     "@astrojs/react": "^6.0.4",
     "@supabase/supabase-js": "^2.106.2",
     "@tailwindcss/vite": "^4.3.0",
     "@upstash/redis": "^1.38.0",
-    "astro": "^7.2.9",
+    "astro": "^7.4.14",
     "dotenv": "^17.4.2",
     "framer-motion": "^12.40.0",
     "gsap": "^3.15.0",
@@ -62,6 +67,6 @@
     "@types/node": "^25.9.1",
     "ts-node": "^10.9.2",
     "tsx": "^4.22.4",
-    "wrangler": "^4.149.0"
+    "wrangler": "^4.171.0"
   }
 }

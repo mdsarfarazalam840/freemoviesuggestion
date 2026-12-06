@@ -4,6 +4,7 @@ import { envFromLocals } from '../../../lib/analytics-env';
 export const prerender = false;
 const RAW_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const SESSION_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+const LIVE_SAMPLE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 type D1Statement = { bind(...args: unknown[]): D1Statement };
 type CleanupDb = { prepare(sql: string): D1Statement; batch(statements: D1Statement[]): Promise<unknown> };
 type CleanupEnv = { freemoviesuggestion_analytics?: CleanupDb; ANALYTICS_ADMIN_SECRET?: string };
@@ -20,6 +21,7 @@ export async function handleCleanupRequest(request: Request, env: CleanupEnv = {
     await env.freemoviesuggestion_analytics.batch([
       env.freemoviesuggestion_analytics.prepare('DELETE FROM analytics_page_views WHERE created_at < ? LIMIT 1000').bind(cutoff),
       env.freemoviesuggestion_analytics.prepare('DELETE FROM analytics_sessions WHERE last_seen_at < ? LIMIT 1000').bind(staleSessions),
+      env.freemoviesuggestion_analytics.prepare('DELETE FROM analytics_live_samples WHERE sampled_at < ? LIMIT 1000').bind(now - LIVE_SAMPLE_RETENTION_MS),
     ]);
     return json(200, { available: true, cleaned: true });
   } catch {

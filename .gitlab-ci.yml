@@ -104,6 +104,10 @@ deploy:preview:
       printf '%s' "$UPSTASH_REDIS_REST_URL" | $WRANGLER_BIN secret put UPSTASH_REDIS_REST_URL --name "$PREVIEW_WORKER_NAME" --config dist/server/wrangler.json
       printf '%s' "$UPSTASH_REDIS_REST_TOKEN" | $WRANGLER_BIN secret put UPSTASH_REDIS_REST_TOKEN --name "$PREVIEW_WORKER_NAME" --config dist/server/wrangler.json
       printf '%s' "$TMDB_API_KEY" | $WRANGLER_BIN secret put TMDB_API_KEY --name "$PREVIEW_WORKER_NAME" --config dist/server/wrangler.json
+    # Previews have no presence Durable Object of their own, so drop the binding and
+    # let /api/analytics/live fall back to the shared D1 presence count.
+    - |
+      node -e "const fs=require('fs');const p='dist/server/wrangler.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.durable_objects={bindings:[]};fs.writeFileSync(p,JSON.stringify(c)+'\n');console.log('Stripped PRESENCE binding for preview deployment.');"
     - $WRANGLER_BIN deploy --name "$PRODUCTION_WORKER_NAME-$CI_COMMIT_REF_SLUG" --config dist/server/wrangler.json --keep-vars
   environment:
     name: preview/$CI_COMMIT_REF_SLUG
@@ -178,6 +182,11 @@ deploy:production:
       printf '%s' "$UPSTASH_REDIS_REST_URL" | $WRANGLER_BIN secret put UPSTASH_REDIS_REST_URL --name "$PRODUCTION_WORKER_NAME" --config dist/server/wrangler.json
       printf '%s' "$UPSTASH_REDIS_REST_TOKEN" | $WRANGLER_BIN secret put UPSTASH_REDIS_REST_TOKEN --name "$PRODUCTION_WORKER_NAME" --config dist/server/wrangler.json
       printf '%s' "$TMDB_API_KEY" | $WRANGLER_BIN secret put TMDB_API_KEY --name "$PRODUCTION_WORKER_NAME" --config dist/server/wrangler.json
+    # The app binds PRESENCE from wrangler.json, so the presence Worker must exist
+    # before the site is deployed. A no-op redeploy when nothing changed.
+    - $WRANGLER_BIN deploy --config workers/presence/wrangler.toml
+    # Creates analytics_live_samples on the first run, then is a no-op.
+    - $WRANGLER_BIN d1 migrations apply freemoviesuggestion-analytics --remote --config wrangler.json
     - $WRANGLER_BIN deploy --name "$PRODUCTION_WORKER_NAME" --config dist/server/wrangler.json --keep-vars
   environment:
     name: production

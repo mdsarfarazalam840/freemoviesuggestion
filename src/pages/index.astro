@@ -32,11 +32,17 @@ try {
 		/>
 
 		<section id="live-visitors" class="mx-auto mt-8 max-w-7xl px-4 sm:px-6 lg:px-8" hidden aria-live="polite">
-			<p class="text-center text-sm font-semibold text-body"><span aria-hidden="true">●</span> <span id="live-visitors-count"></span> people live now</p>
+			<p class="text-center text-sm font-semibold text-body">
+				<span aria-hidden="true">●</span> <span id="live-visitors-count"></span> people online
+				<span id="live-visits-wrap" hidden><span aria-hidden="true" class="mx-2 opacity-50">•</span><span id="live-visits-count"></span> visits</span>
+			</p>
 		</section>
 		<script>
 			const liveWidget = document.getElementById('live-visitors') as HTMLElement;
 			const liveCount = document.getElementById('live-visitors-count') as HTMLElement;
+			const liveVisitsWrap = document.getElementById('live-visits-wrap') as HTMLElement;
+			const liveVisitsCount = document.getElementById('live-visits-count') as HTMLElement;
+			const numberFormat = new Intl.NumberFormat();
 			const LIVE_REFRESH_MS = 15_000;
 			let liveRefresh: ReturnType<typeof setTimeout> | undefined;
 			let liveFetchInFlight = false;
@@ -62,9 +68,21 @@ try {
 				try {
 					const response = await fetch('/api/analytics/live', { headers: { accept: 'application/json' }, cache: 'no-store' });
 					if (!response.ok) throw new Error('live count unavailable');
-					const data = await response.json() as { available?: boolean; liveVisitors?: number; source?: string };
+					const data = await response.json() as {
+						available?: boolean;
+						liveVisitors?: number;
+						source?: string;
+						stats?: { visits?: number; visitors?: number; pageViews?: number } | null;
+					};
 					if (data.available !== true || !Number.isFinite(data.liveVisitors)) throw new Error('live count unavailable');
-					liveCount.textContent = String(data.liveVisitors);
+					liveCount.textContent = numberFormat.format(data.liveVisitors as number);
+					const visits = Number(data.stats?.visits ?? data.stats?.visitors);
+					if (Number.isFinite(visits) && visits > 0) {
+						liveVisitsCount.textContent = numberFormat.format(visits);
+						liveVisitsWrap.hidden = false;
+					} else {
+						liveVisitsWrap.hidden = true;
+					}
 					liveWidget.hidden = false;
 				} catch {
 					liveWidget.hidden = true;

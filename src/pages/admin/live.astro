@@ -1,0 +1,414 @@
+---
+const title = 'Live readers';
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · Free Movie Suggestion</title>
+    <meta name="robots" content="noindex,nofollow" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0f14;
+        --panel: #121821;
+        --panel-2: #17202b;
+        --line: #22303f;
+        --text: #e8eef6;
+        --muted: #93a4b8;
+        --accent: #35e0a1;
+        --accent-2: #4f9dff;
+        --warn: #ffb454;
+        --danger: #ff6b6b;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; padding: 1.5rem; background: var(--bg); color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        min-height: 100vh;
+      }
+      header { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+      h1 { font-size: 1.35rem; margin: 0; letter-spacing: -0.01em; }
+      h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 0 0 0.6rem; font-weight: 600; }
+      a { color: var(--accent-2); text-decoration: none; font-size: 0.85rem; }
+      a:hover { text-decoration: underline; }
+      .bar { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+      label { font-size: 0.8rem; color: var(--muted); }
+      input {
+        background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+        border-radius: 8px; padding: 0.5rem 0.7rem; font: inherit; font-size: 0.85rem; min-width: 16rem;
+      }
+      button {
+        background: var(--accent); color: #05231a; border: 0; border-radius: 8px;
+        padding: 0.55rem 0.95rem; font: inherit; font-size: 0.85rem; font-weight: 650; cursor: pointer;
+      }
+      button:disabled { opacity: 0.55; cursor: default; }
+      button.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); font-weight: 500; }
+      #status { font-size: 0.82rem; color: var(--muted); margin: 0 0 1rem; min-height: 1.2em; }
+      #status.error { color: var(--danger); }
+      #status.live { color: var(--accent); }
+      .grid { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+      .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 0.95rem 1.1rem; }
+      .card .label { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+      .card .value { font-size: 1.75rem; font-weight: 700; margin-top: 0.3rem; font-variant-numeric: tabular-nums; }
+      .card .value.small { font-size: 1.2rem; }
+      .hero { grid-column: 1 / -1; display: flex; align-items: center; gap: 1.25rem; }
+      .hero .value { font-size: 3.1rem; line-height: 1; color: var(--accent); }
+      .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 rgba(53, 224, 161, 0.7); animation: pulse 2s infinite; flex: none; }
+      .dot.idle { background: var(--muted); animation: none; box-shadow: none; }
+      @keyframes pulse {
+        0% { box-shadow: 0 0 0 0 rgba(53, 224, 161, 0.55); }
+        70% { box-shadow: 0 0 0 12px rgba(53, 224, 161, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(53, 224, 161, 0); }
+      }
+      section { margin-top: 1.35rem; }
+      .split { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+      table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+      th, td { text-align: left; padding: 0.42rem 0.25rem; border-bottom: 1px solid var(--line); }
+      th { color: var(--muted); font-weight: 550; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.07em; }
+      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+      td.path { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .empty { color: var(--muted); font-size: 0.82rem; padding: 0.6rem 0; }
+      svg.spark { width: 100%; height: 120px; display: block; }
+      [hidden] { display: none !important; }
+      .muted { color: var(--muted); font-size: 0.78rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Live readers</h1>
+      <a href="/admin/analytics">Historical analytics →</a>
+    </header>
+
+    <form class="bar" id="auth">
+      <label for="secret">Admin secret</label>
+      <input id="secret" type="password" autocomplete="current-password" required placeholder="ANALYTICS_ADMIN_SECRET" />
+      <button type="submit" id="connect">Connect</button>
+      <button type="button" class="ghost" id="disconnect" hidden>Disconnect</button>
+    </form>
+    <p id="status" role="status">Enter the admin secret to open the live feed.</p>
+
+    <main id="dashboard" hidden>
+      <div class="grid">
+        <div class="card hero">
+          <span class="dot idle" id="live-dot"></span>
+          <div>
+            <div class="label">Reading the site right now</div>
+            <div class="value" id="live-now">–</div>
+          </div>
+          <div style="margin-left:auto;text-align:right">
+            <div class="label">Live sessions</div>
+            <div class="value small" id="live-sessions">–</div>
+          </div>
+        </div>
+        <div class="card"><div class="label">Peak today</div><div class="value" id="peak-today">–</div></div>
+        <div class="card"><div class="label">Peak all time</div><div class="value" id="peak-all">–</div></div>
+        <div class="card"><div class="label">Visitors (24h)</div><div class="value" id="visitors-24h">–</div></div>
+        <div class="card"><div class="label">Page views (24h)</div><div class="value" id="views-24h">–</div></div>
+        <div class="card"><div class="label">Sessions (24h)</div><div class="value" id="sessions-24h">–</div></div>
+        <div class="card"><div class="label">Pages / session</div><div class="value small" id="pages-per-session">–</div></div>
+      </div>
+
+      <section>
+        <h2>Concurrent readers (last 24h)</h2>
+        <div class="card">
+          <svg class="spark" id="spark" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Concurrent readers over the last 24 hours"></svg>
+          <p class="muted" id="spark-note">Sampled once a minute by the presence worker.</p>
+        </div>
+      </section>
+
+      <section class="split">
+        <div>
+          <h2>Reading now</h2>
+          <div class="card"><table><tbody id="live-paths"></tbody></table></div>
+        </div>
+        <div>
+          <h2>Top pages (24h)</h2>
+          <div class="card">
+            <table>
+              <thead><tr><th>Path</th><th class="num">Views</th></tr></thead>
+              <tbody id="top-paths"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Traffic sources (24h)</h2>
+        <div class="card">
+          <table>
+            <thead><tr><th>Source</th><th>Medium</th><th>Referrer</th><th class="num">Views</th></tr></thead>
+            <tbody id="sources"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      type Presence = { visitors: number; sessions: number; paths: Array<{ path: string; count: number }>; generatedAt?: number };
+      type Sample = { sampledAt: number; liveVisitors: number; liveSessions: number };
+      type Summary = {
+        liveSessions: number; visitors24h: number; totalVisitors: number; pageViews24h: number;
+        sessions24h?: number; avgPagesPerSession?: number; peakLiveToday?: number; peakLiveAllTime?: number;
+        liveSamples?: Sample[]; topPaths: Array<{ path: string; count: number }>;
+        sourceBreakdown: Array<{ source: string; medium: string; referrerDomain: string | null; count: number }>;
+      };
+
+      const SUMMARY_REFRESH_MS = 60_000;
+      const MAX_RECONNECT_MS = 30_000;
+
+      const form = document.querySelector('#auth') as HTMLFormElement;
+      const secretInput = document.querySelector('#secret') as HTMLInputElement;
+      const connectButton = document.querySelector('#connect') as HTMLButtonElement;
+      const disconnectButton = document.querySelector('#disconnect') as HTMLButtonElement;
+      const status = document.querySelector('#status') as HTMLElement;
+      const dashboard = document.querySelector('#dashboard') as HTMLElement;
+      const liveDot = document.querySelector('#live-dot') as HTMLElement;
+
+      const el = (id: string) => document.querySelector(`#${id}`) as HTMLElement;
+      const numberFormat = new Intl.NumberFormat();
+
+      let secret = '';
+      let abort: AbortController | undefined;
+      let summaryTimer: ReturnType<typeof setTimeout> | undefined;
+      let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+      let reconnectDelay = 1_000;
+      let lastSamples: Sample[] = [];
+
+      function setStatus(message: string, kind: 'idle' | 'live' | 'error' = 'idle') {
+        status.textContent = message;
+        status.className = kind === 'idle' ? '' : kind;
+      }
+
+      function setValue(id: string, value: number) {
+        el(id).textContent = Number.isFinite(value) ? numberFormat.format(value) : '–';
+      }
+
+      function renderLivePaths(paths: Presence['paths']) {
+        const body = el('live-paths');
+        body.replaceChildren();
+        if (!paths.length) {
+          const row = document.createElement('tr');
+          const cell = document.createElement('td');
+          cell.className = 'empty';
+          cell.textContent = 'No pages being read right now.';
+          row.appendChild(cell);
+          body.appendChild(row);
+          return;
+        }
+        for (const entry of paths) {
+          const row = document.createElement('tr');
+          const path = document.createElement('td');
+          path.className = 'path';
+          path.textContent = entry.path;
+          path.title = entry.path;
+          const count = document.createElement('td');
+          count.className = 'num';
+          count.textContent = numberFormat.format(entry.count);
+          row.appendChild(path);
+          row.appendChild(count);
+          body.appendChild(row);
+        }
+      }
+
+      function renderPresence(presence: Presence) {
+        setValue('live-now', presence.visitors);
+        setValue('live-sessions', presence.sessions);
+        liveDot.classList.toggle('idle', presence.visitors <= 0);
+        renderLivePaths(presence.paths ?? []);
+      }
+
+      function renderSpark(samples: Sample[]) {
+        const svg = document.querySelector('#spark') as unknown as SVGSVGElement;
+        const note = el('spark-note');
+        svg.replaceChildren();
+        if (samples.length < 2) {
+          note.textContent = 'Not enough samples yet — the presence worker records one per minute.';
+          return;
+        }
+        const peak = Math.max(...samples.map((sample) => sample.liveVisitors), 1);
+        const width = 600;
+        const height = 120;
+        const step = width / (samples.length - 1);
+        const points = samples.map((sample, index) => {
+          const x = (index * step).toFixed(2);
+          const y = (height - (sample.liveVisitors / peak) * (height - 8) - 4).toFixed(2);
+          return `${x},${y}`;
+        });
+        const namespace = 'http://www.w3.org/2000/svg';
+        const area = document.createElementNS(namespace, 'polygon');
+        area.setAttribute('points', `0,${height} ${points.join(' ')} ${width},${height}`);
+        area.setAttribute('fill', 'rgba(53, 224, 161, 0.14)');
+        const line = document.createElementNS(namespace, 'polyline');
+        line.setAttribute('points', points.join(' '));
+        line.setAttribute('fill', 'none');
+        line.setAttribute('stroke', '#35e0a1');
+        line.setAttribute('stroke-width', '2');
+        line.setAttribute('vector-effect', 'non-scaling-stroke');
+        svg.appendChild(area);
+        svg.appendChild(line);
+        note.textContent = `${samples.length} samples · peak ${numberFormat.format(peak)} concurrent · latest ${numberFormat.format(samples[samples.length - 1]!.liveVisitors)}`;
+      }
+
+      function renderSummary(summary: Summary) {
+        setValue('peak-today', summary.peakLiveToday ?? 0);
+        setValue('peak-all', summary.peakLiveAllTime ?? 0);
+        setValue('visitors-24h', summary.visitors24h);
+        setValue('views-24h', summary.pageViews24h);
+        setValue('sessions-24h', summary.sessions24h ?? 0);
+        el('pages-per-session').textContent = (summary.avgPagesPerSession ?? 0).toFixed(2);
+        lastSamples = summary.liveSamples ?? [];
+        renderSpark(lastSamples);
+
+        const topBody = el('top-paths');
+        topBody.replaceChildren();
+        for (const entry of summary.topPaths.slice(0, 10)) {
+          const row = document.createElement('tr');
+          const path = document.createElement('td');
+          path.className = 'path';
+          path.textContent = entry.path;
+          path.title = entry.path;
+          const count = document.createElement('td');
+          count.className = 'num';
+          count.textContent = numberFormat.format(entry.count);
+          row.appendChild(path);
+          row.appendChild(count);
+          topBody.appendChild(row);
+        }
+        if (!topBody.children.length) {
+          const row = document.createElement('tr');
+          const cell = document.createElement('td');
+          cell.className = 'empty';
+          cell.textContent = 'No page views in the last 24 hours.';
+          row.appendChild(cell);
+          topBody.appendChild(row);
+        }
+
+        const sourceBody = el('sources');
+        sourceBody.replaceChildren();
+        for (const entry of summary.sourceBreakdown.slice(0, 15)) {
+          const row = document.createElement('tr');
+          const source = document.createElement('td');
+          source.textContent = entry.source;
+          const medium = document.createElement('td');
+          medium.textContent = entry.medium;
+          const referrer = document.createElement('td');
+          referrer.className = 'path';
+          referrer.textContent = entry.referrerDomain ?? '—';
+          const count = document.createElement('td');
+          count.className = 'num';
+          count.textContent = numberFormat.format(entry.count);
+          row.appendChild(source);
+          row.appendChild(medium);
+          row.appendChild(referrer);
+          row.appendChild(count);
+          sourceBody.appendChild(row);
+        }
+        if (!sourceBody.children.length) {
+          const row = document.createElement('tr');
+          const cell = document.createElement('td');
+          cell.className = 'empty';
+          cell.textContent = 'No traffic sources in the last 24 hours.';
+          row.appendChild(cell);
+          sourceBody.appendChild(row);
+        }
+      }
+
+      async function loadSummary() {
+        if (!secret) return;
+        try {
+          const response = await fetch('/api/analytics/summary', {
+            headers: { 'x-analytics-admin-secret': secret },
+            cache: 'no-store',
+          });
+          if (!response.ok) throw new Error(response.status === 401 ? 'Secret rejected.' : 'Summary unavailable.');
+          renderSummary(await response.json() as Summary);
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Summary unavailable.', 'error');
+        } finally {
+          if (summaryTimer !== undefined) clearTimeout(summaryTimer);
+          if (secret) summaryTimer = setTimeout(() => { void loadSummary(); }, SUMMARY_REFRESH_MS);
+        }
+      }
+
+      async function connectStream() {
+        if (!secret) return;
+        abort = new AbortController();
+        try {
+          const response = await fetch('/api/analytics/live/stream', {
+            headers: { 'x-analytics-admin-secret': secret, accept: 'application/x-ndjson' },
+            cache: 'no-store',
+            signal: abort.signal,
+          });
+          if (response.status === 401) throw new Error('Secret rejected.');
+          if (!response.ok || !response.body) throw new Error('Live feed unavailable.');
+          setStatus('Live feed connected.', 'live');
+          reconnectDelay = 1_000;
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() ?? '';
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              try {
+                const message = JSON.parse(line) as { type?: string } & Presence;
+                if (message.type === 'presence') {
+                  renderPresence(message);
+                  setStatus('Live feed connected.', 'live');
+                }
+              } catch { /* ignore a partial frame */ }
+            }
+          }
+          throw new Error('Live feed ended.');
+        } catch (error) {
+          if (abort?.signal.aborted) return;
+          const message = error instanceof Error ? error.message : 'Live feed unavailable.';
+          if (message === 'Secret rejected.') {
+            setStatus(message, 'error');
+            return;
+          }
+          setStatus(`${message} Reconnecting…`, 'error');
+          liveDot.classList.add('idle');
+          reconnectTimer = setTimeout(() => { void connectStream(); }, reconnectDelay);
+          reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_MS);
+        }
+      }
+
+      function disconnect() {
+        abort?.abort();
+        abort = undefined;
+        if (summaryTimer !== undefined) clearTimeout(summaryTimer);
+        if (reconnectTimer !== undefined) clearTimeout(reconnectTimer);
+        summaryTimer = undefined;
+        reconnectTimer = undefined;
+        secret = '';
+        dashboard.hidden = true;
+        disconnectButton.hidden = true;
+        connectButton.disabled = false;
+        secretInput.disabled = false;
+        setStatus('Disconnected.');
+      }
+
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        secret = secretInput.value.trim();
+        if (!secret) return;
+        dashboard.hidden = false;
+        disconnectButton.hidden = false;
+        connectButton.disabled = true;
+        secretInput.disabled = true;
+        setStatus('Connecting…');
+        void loadSummary();
+        void connectStream();
+      });
+
+      disconnectButton.addEventListener('click', disconnect);
+      window.addEventListener('pagehide', disconnect);
+    </script>
+  </body>
+</html>

@@ -1,17 +1,76 @@
 {
-  "name": "freemoviesuggestion",
-  "compatibility_date": "2026-04-15",
-  "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
-  "assets": {
-    "directory": "dist/client"
-  },
-  "kv_namespaces": [
-    {
-      "binding": "SESSION"
-    }
-  ],
-  "triggers": {
-    "crons": []
-  }
+	"name": "freemoviesuggestion",
+	"compatibility_date": "2026-04-15",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"workers_dev": true,
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"invocation_logs": true,
+			"persist": true
+		},
+		"traces": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"persist": true
+		},
+		"issues": {
+			"enabled": false
+		}
+	},
+	"assets": {
+		"directory": "dist/client",
+		"binding": "ASSETS"
+	},
+	"kv_namespaces": [
+		{
+			"binding": "SESSION",
+			"id": "db3eb0cdccf140b591b8a8f41e21b9b1"
+		},
+		{
+			"binding": "CACHE",
+			"id": "6a4930d4220a4eb681293bfda4602c81",
+			"preview_id": "3e0e4727b6ed4065a2e33c969f482b40"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "PRESENCE",
+				"class_name": "PresenceRoom",
+				"script_name": "movie-presence"
+			}
+		]
+	},
+	"triggers": {
+		"crons": []
+	},
+	"d1_databases": [
+		{
+			"binding": "freemoviesuggestion_analytics",
+			"database_name": "freemoviesuggestion-analytics",
+			"database_id": "559812b7-37ac-451c-bcf9-8bf19816d354",
+			"migrations_dir": "migrations"
+		}
+	],
+	"routes": [
+		{
+			"pattern": "freemoviesuggestion.com",
+			"zone_name": "freemoviesuggestion.com",
+			"custom_domain": true,
+			"enabled": true,
+			"previews_enabled": false
+		},
+		{
+			"pattern": "www.freemoviesuggestion.com",
+			"zone_name": "freemoviesuggestion.com",
+			"custom_domain": true,
+			"enabled": true,
+			"previews_enabled": false
+		}
+	]
 }
