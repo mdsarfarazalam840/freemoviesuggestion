@@ -31,11 +31,14 @@
     }
   },
   "scripts": {
-    "dev": "astro dev",
+    "dev": "node scripts/dev.mjs",
+    "dev:app": "astro dev",
     "build": "astro build",
-    "deploy": "npm run build && node scripts/prepare-cloudflare-deploy.mjs && wrangler deploy --config dist/server/wrangler.json",
+    "deploy": "npm run build && node scripts/prepare-cloudflare-deploy.mjs && npm run deploy:presence && wrangler deploy --config dist/server/wrangler.json",
+    "deploy:presence": "wrangler deploy --config workers/presence/wrangler.toml",
+    "dev:presence": "wrangler dev --config workers/presence/wrangler.toml",
     "preview": "astro preview",
-    "test": "node --import tsx --test tests/analytics.test.ts tests/ga4.test.ts tests/performance.test.ts",
+    "test": "node --import tsx --test tests/analytics.test.ts tests/ga4.test.ts tests/performance.test.ts tests/presence.test.ts",
     "sync": "node --use-system-ca --import tsx scripts/run-sync.ts",
     "astro": "astro"
   },

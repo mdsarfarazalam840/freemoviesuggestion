@@ -4,17 +4,39 @@ import {
   DAY_MS, FIVE_MINUTES_MS, HEARTBEAT_WRITE_INTERVAL_MS, isExcludedAnalyticsPath, MAX_TRACK_BODY_BYTES,
   normalizeTrafficSource, validateTrackPayload,
 } from '../../../lib/analytics';
+import { presenceFromEnv, PRESENCE_ROOM, type PresenceBeat } from '../../../lib/presence';
 
 export const prerender = false;
 
 type D1Like = { prepare(sql: string): { bind(...args: unknown[]): unknown }; batch(statements: unknown[]): Promise<unknown> };
+type TrackEnv = { freemoviesuggestion_analytics?: D1Like; PRESENCE?: unknown };
 
 export const INGEST_WINDOW_MS = 60_000;
 export const INGEST_WINDOW_MAX_REQUESTS = 120;
 export const VISITOR_MIN_EVENT_INTERVAL_MS = 1_000;
 export const VISITOR_WINDOW_MAX_EVENTS = 30;
+/** Presence retry pacing after a failed beat (see recordPresence). */
+export const PRESENCE_FAILURE_COOLDOWN_MS = 30_000;
+export const PRESENCE_OUTAGE_BACKOFF_MS = 5 * 60_000;
+export const PRESENCE_OUTAGE_AFTER_FAILURES = 3;
 type RateState = { windowStart: number; windowCount: number; visitors: Map<string, { windowStart: number; count: number; lastAt: number }> };
 const RATE_STATE_KEY = Symbol.for('freemoviesuggestion.analytics.rate-state');
+type PresenceHealth = { failures: number; retryAt: number; lastError?: string };
+const PRESENCE_HEALTH_KEY = Symbol.for('freemoviesuggestion.analytics.presence-health');
+
+function presenceHealth(): PresenceHealth {
+  const holder = globalThis as typeof globalThis & { [PRESENCE_HEALTH_KEY]?: PresenceHealth };
+  if (!holder[PRESENCE_HEALTH_KEY]) holder[PRESENCE_HEALTH_KEY] = { failures: 0, retryAt: 0 };
+  return holder[PRESENCE_HEALTH_KEY]!;
+}
+
+/** Test hook: forget the presence cooldown so each case starts clean. */
+export function resetPresenceHealth(): void {
+  const state = presenceHealth();
+  state.failures = 0;
+  state.retryAt = 0;
+  state.lastError = undefined;
+}
 
 function rateState(): RateState {
   const holder = globalThis as typeof globalThis & { [RATE_STATE_KEY]?: RateState };
@@ -108,7 +130,50 @@ async function readBoundedBody(request: Request): Promise<Uint8Array | null> {
   return body;
 }
 
-export async function handleTrackRequest(request: Request, env?: { freemoviesuggestion_analytics?: D1Like }, now = Date.now()): Promise<Response> {
+/**
+ * Mirrors the beacon into the presence Durable Object. Best effort: presence
+ * must never delay or fail the analytics response.
+ *
+ * The room can be unreachable for legitimate reasons — `astro dev` cannot resolve
+ * a cross-script Durable Object binding, and a deleted/renamed Worker fails every
+ * call. So a failed beat cools down before the next attempt, and three failures
+ * in a row pause presence for a few minutes instead of retrying on every
+ * heartbeat. Logging is bounded for the same reason: the D1 fallback already keeps
+ * the live count working, so a broken room must not flood the log.
+ */
+async function recordPresence(payload: PresenceBeat, env: TrackEnv | undefined): Promise<void> {
+  const presence = presenceFromEnv(env);
+  if (!presence) return;
+  const state = presenceHealth();
+  const now = Date.now();
+  if (now < state.retryAt) return;
+  try {
+    await presence.getByName(PRESENCE_ROOM).beat({
+      sessionId: payload.sessionId,
+      visitorId: payload.visitorId,
+      path: payload.path,
+      at: payload.at,
+    });
+    state.failures = 0;
+    state.retryAt = 0;
+    state.lastError = undefined;
+  } catch (error) {
+    state.failures += 1;
+    state.lastError = error instanceof Error ? error.message : String(error);
+    const paused = state.failures >= PRESENCE_OUTAGE_AFTER_FAILURES;
+    state.retryAt = now + (paused ? PRESENCE_OUTAGE_BACKOFF_MS : PRESENCE_FAILURE_COOLDOWN_MS);
+    console.warn(JSON.stringify({
+      message: 'presence_beat_failed',
+      failures: state.failures,
+      error: state.lastError,
+      retryInMs: state.retryAt - now,
+      fallback: 'live count reads D1 until the room answers again',
+      hint: 'presence Worker is not reachable; `npm run dev` starts it, or `npm run dev:presence` in a second terminal',
+    }));
+  }
+}
+
+export async function handleTrackRequest(request: Request, env?: TrackEnv, now = Date.now()): Promise<Response> {
   if (request.method !== 'POST') return response(405, { error: 'method_not_allowed' });
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return response(415, { error: 'json_required' });
   const contentLength = Number(request.headers.get('content-length'));
@@ -131,9 +196,17 @@ export async function handleTrackRequest(request: Request, env?: { freemoviesugg
     try { await persist(payload, db); }
     catch { console.error('[analytics] storage unavailable'); }
   }
+
+  // Prefer the request's ExecutionContext so presence work is not on the
+  // response path, and await it when running without a context (tests, Node).
+  const beat = recordPresence({ ...payload, at: payload.timestamp }, env);
+  const ctx = (globalThis as typeof globalThis & { __CF_CTX?: ExecutionContext }).__CF_CTX;
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(beat);
+  else await beat;
+
   return response(202, { accepted: true });
 }
 
 export const POST: APIRoute = async ({ request, locals }) => {
-  return handleTrackRequest(request, await envFromLocals<{ freemoviesuggestion_analytics?: D1Like }>(locals));
+  return handleTrackRequest(request, await envFromLocals<TrackEnv>(locals));
 };

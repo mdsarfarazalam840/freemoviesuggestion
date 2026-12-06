@@ -1,0 +1,18 @@
+name = "movie-presence"
+main = "./index.ts"
+compatibility_date = "2026-06-07"
+workers_dev = true
+
+# The Astro app binds this namespace by script_name; see wrangler.json.
+[durable_objects]
+bindings = [{ name = "PRESENCE", class_name = "PresenceRoom" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PresenceRoom"]
+
+[[d1_databases]]
+binding = "freemoviesuggestion_analytics"
+database_name = "freemoviesuggestion-analytics"
+database_id = "559812b7-37ac-451c-bcf9-8bf19816d354"
+migrations_dir = "../../migrations"

@@ -218,6 +218,11 @@ test('protects summary, returns bounded aggregate metrics, and classifies social
   const body = await response.json() as any;
   assert.deepEqual(body.hourly, [{ hour: 0, visitors: 1, pageViews: 2 }]);
   assert.equal(body.socialSources[0].source, 'facebook');
+  assert.equal(typeof body.sessions24h, 'number');
+  assert.equal(typeof body.avgPagesPerSession, 'number');
+  assert.equal(body.peakLiveToday, 0);
+  assert.equal(body.peakLiveAllTime, 0);
+  assert.deepEqual(body.liveSamples, []);
   assert.equal(body.topPaths[0].path, '/movies');
   assert.equal(JSON.stringify(body).includes('visitor_id'), false);
   const visitorSql = db.sqls.find((sql) => sql.includes('active_visitors')) ?? '';
@@ -235,7 +240,7 @@ test('serves the public live count without authentication or raw identifiers', a
   assert.equal(payload.available, true);
   assert.equal(payload.liveVisitors, 4);
   assert.equal(typeof payload.generatedAt, 'number');
-  assert.deepEqual(Object.keys(payload).sort(), ['available', 'generatedAt', 'liveVisitors', 'source']);
+  assert.deepEqual(Object.keys(payload).sort(), ['available', 'generatedAt', 'liveVisitors', 'source', 'stats']);
   assert.equal(payload.source, 'd1');
   const body = JSON.stringify(payload);
   assert.equal(body.includes('session_id'), false);
@@ -303,7 +308,9 @@ test('keeps the homepage live widget non-blocking and refreshes only while visib
   assert.match(source, /document\.visibilityState === 'visible'/);
   assert.match(source, /liveWidget\.hidden = true/);
   assert.match(source, /Number\.isFinite\(data\.liveVisitors\)/);
-  assert.match(source, /people live now/);
+  assert.match(source, /people online/);
+  assert.match(source, /live-visits-count/);
+  assert.match(source, /data\.stats\?\.visits/);
   assert.match(source, /const LIVE_REFRESH_MS = 15_000/);
   assert.match(source, /finally \{/);
   assert.match(source, /scheduleLiveRefresh\(\);/);

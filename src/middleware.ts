@@ -29,7 +29,7 @@ const CACHEABLE_CONTENT = /^(text\/html|application\/json|application\/xml|text\
 // Dropped from the cache key so marketing links and debug probes don't fragment it.
 const IGNORED_PARAMS = /^(utm_[a-z_]*|fbclid|gclid|msclkid|mc_eid|igshid|ref|debug)$/i;
 
-const UNCACHEABLE_PATHS = ['/api/health/'];
+const UNCACHEABLE_PATHS = ['/api/health/', '/api/analytics/live'];
 
 function getEdgeCache(): Cache | null {
   try {
